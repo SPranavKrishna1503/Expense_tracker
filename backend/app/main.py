@@ -26,9 +26,14 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Expense Tracker API", version="1.0.0", lifespan=lifespan)
 settings = get_settings()
+allowed_origins = [
+    origin.strip()
+    for origin in settings.cors_origins.split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

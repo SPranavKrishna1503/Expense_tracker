@@ -55,6 +55,7 @@ def date_range_summary(
         "income": income,
         "expenses": expenses,
         "net_balance": income - expenses,
+        "net_cash_flow": income - expenses,
         "savings_rate_percent": (
             round(float((income - expenses) / income * 100), 1) if income else None
         ),

@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 class Credentials(BaseModel):
     email: EmailStr
     password: str = Field(min_length=10, max_length=128)
+    timezone: str | None = Field(default=None, max_length=80)
 
 
 class AuthResponse(BaseModel):
@@ -167,6 +168,8 @@ class ProfileRead(BaseModel):
     current_streak: int
     longest_streak: int
     total_completed_days: int
+    account_created_at: datetime
+    total_achievements_unlocked: int
     reminders_enabled: bool
     reminder_time: str
     theme: str

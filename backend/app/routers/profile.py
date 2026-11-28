@@ -32,7 +32,12 @@ def _profile(db: Session, user: User) -> UserProfile:
     return profile
 
 
-def _profile_result(profile: UserProfile, user: User) -> dict:
+def _profile_result(db: Session, profile: UserProfile, user: User) -> dict:
+    achievement_count = db.scalar(
+        select(func.count(UserAchievement.achievement_id)).where(
+            UserAchievement.user_id == user.id
+        )
+    ) or 0
     return {
         "user_id": user.id,
         "email": user.email,
@@ -43,6 +48,8 @@ def _profile_result(profile: UserProfile, user: User) -> dict:
         "current_streak": profile.current_streak,
         "longest_streak": profile.longest_streak,
         "total_completed_days": profile.total_completed_days,
+        "account_created_at": user.created_at,
+        "total_achievements_unlocked": achievement_count,
         "reminders_enabled": profile.reminders_enabled,
         "reminder_time": profile.reminder_time,
         "theme": profile.theme,
@@ -53,7 +60,7 @@ def _profile_result(profile: UserProfile, user: User) -> dict:
 def get_profile(db: Session = Depends(get_db), user: User = Depends(current_user)):
     profile = _profile(db, user)
     db.commit()
-    return _profile_result(profile, user)
+    return _profile_result(db, profile, user)
 
 
 @router.patch("/profile", response_model=ProfileRead)
@@ -74,7 +81,7 @@ def update_profile(
         setattr(profile, field, value)
     db.commit()
     db.refresh(profile)
-    return _profile_result(profile, user)
+    return _profile_result(db, profile, user)
 
 
 @router.get("/dashboard")
@@ -92,7 +99,7 @@ def dashboard(db: Session = Depends(get_db), user: User = Depends(current_user))
             db, user.id, today, profile.currency_code
         ),
         "recent_transactions": recent_expenses(db, user.id, limit=10),
-        "profile": _profile_result(profile, user),
+        "profile": _profile_result(db, profile, user),
         "days": list(
             db.scalars(
                 select(DailyLog.completed_date)

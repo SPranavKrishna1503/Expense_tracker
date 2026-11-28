@@ -23,6 +23,13 @@ class Settings(BaseSettings):
     database_password: str = ""
     database_url: str = ""
     app_secret: str = ""
+    access_token_expire_minutes: int = Field(default=1440, ge=5, le=10080)
+    jwt_issuer: str = "expense-tracker"
+    jwt_audience: str = "expense-tracker-api"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    default_timezone: str = "Asia/Kolkata"
+    default_currency: str = "INR"
+    frontend_api_base_url: str = "http://127.0.0.1:8000"
     llm_provider: Literal["groq"] = "groq"
     groq_api_key: SecretStr = SecretStr("")
     groq_model: str = "openai/gpt-oss-20b"

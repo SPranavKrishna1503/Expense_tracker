@@ -60,6 +60,7 @@ type Summary = {
   income: string;
   expenses: string;
   net_balance: string;
+  net_cash_flow: string;
   savings_rate_percent: number | null;
   average_daily_spending: string;
   category_expenses: { category: string; amount: string }[];
@@ -76,6 +77,8 @@ type Profile = {
   current_streak: number;
   longest_streak: number;
   total_completed_days: number;
+  account_created_at: string;
+  total_achievements_unlocked: number;
   reminders_enabled: boolean;
   reminder_time: string;
   theme: "system" | "light" | "dark";
@@ -222,9 +225,12 @@ export default function App() {
   const [assistantHistory, setAssistantHistory] = useState<{ question: string; answer: string }[]>([]);
   const [transactionFormKind, setTransactionFormKind] = useState<Expense["kind"]>("expense");
   const [selectedCategoryId, setSelectedCategoryId] = useState("");
+  const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, "")
+    || "http://127.0.0.1:8000";
+  const apiUrl = (path: string) => `${apiBaseUrl}${path.startsWith("/") ? path : `/${path}`}`;
 
   const api = useCallback(async <T,>(path: string, options: RequestInit = {}): Promise<T> => {
-    const response = await fetch(path, {
+    const response = await fetch(apiUrl(path), {
       ...options,
       headers: {
         "Content-Type": "application/json",
@@ -233,7 +239,20 @@ export default function App() {
       },
     });
     const body = response.status === 204 ? {} : await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.detail ?? "Request failed.");
+    if (!response.ok) {
+      if (response.status === 401) {
+        localStorage.removeItem("access_token");
+        setToken("");
+      }
+      const statusMessages: Record<number, string> = {
+        401: "Your session has expired. Please sign in again.",
+        403: "You do not have permission to perform this action.",
+        404: "The requested resource was not found.",
+        422: "Please check the submitted information.",
+        500: "The server encountered an error. Please try again.",
+      };
+      throw new Error(body.detail ?? statusMessages[response.status] ?? `Request failed (${response.status}).`);
+    }
     return body as T;
   }, [token]);
 
@@ -345,7 +364,14 @@ export default function App() {
     try {
       const result = await api<{ access_token: string }>(
         `/api/auth/${register ? "register" : "login"}`,
-        { method: "POST", body: JSON.stringify({ email, password }) },
+        {
+          method: "POST",
+          body: JSON.stringify({
+            email,
+            password,
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          }),
+        },
       );
       localStorage.setItem("access_token", result.access_token);
       setToken(result.access_token);
@@ -737,7 +763,7 @@ export default function App() {
       currency_code: profile?.currency_code ?? "INR",
     });
     try {
-      const response = await fetch(`/api/reports/export?${params}`, {
+      const response = await fetch(apiUrl(`/api/reports/export?${params}`), {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!response.ok) {
@@ -775,6 +801,10 @@ export default function App() {
   }
 
   function signOut() {
+    void fetch(apiUrl("/api/auth/logout"), {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }).catch(() => undefined);
     localStorage.removeItem("access_token");
     setToken("");
     setSummary(null);
@@ -887,7 +917,7 @@ export default function App() {
       <section className="summary-grid">
         <article className="summary-card"><span className="card-label">Income · {summary?.period ?? "This month"}</span><strong>{money(summary?.income ?? 0, summary?.currency_code)}</strong><small>Money in</small></article>
         <article className="summary-card"><span className="card-label">Expenses · {summary?.period ?? "This month"}</span><strong>{money(summary?.expenses ?? 0, summary?.currency_code)}</strong><small>Money out</small></article>
-        <article className="summary-card accent"><span className="card-label">Net balance</span><strong>{money(summary?.net_balance ?? 0, summary?.currency_code)}</strong><small>{summary?.savings_rate_percent == null ? "Add income to see savings rate" : `${summary.savings_rate_percent}% savings rate`}</small></article>
+        <article className="summary-card accent"><span className="card-label">Net Cash Flow</span><strong>{money(summary?.net_cash_flow ?? summary?.net_balance ?? 0, summary?.currency_code)}</strong><small>Income minus expenses for this period</small></article>
         <article className="summary-card"><span className="card-label">Daily average</span><strong>{money(summary?.average_daily_spending ?? 0, summary?.currency_code)}</strong><small>Spending per day in this period</small></article>
       </section>
     );
@@ -990,7 +1020,7 @@ export default function App() {
         <div className="summary-grid page-panel">
           <article className="summary-card"><span className="card-label">Income</span><strong>{money(analytics.totals.income, analytics.currency_code)}</strong></article>
           <article className="summary-card"><span className="card-label">Expenses</span><strong>{money(analytics.totals.expenses, analytics.currency_code)}</strong></article>
-          <article className="summary-card accent"><span className="card-label">Net balance</span><strong>{money(analytics.totals.net_balance, analytics.currency_code)}</strong></article>
+          <article className="summary-card accent"><span className="card-label">Net Cash Flow</span><strong>{money(analytics.totals.net_cash_flow ?? analytics.totals.net_balance, analytics.currency_code)}</strong><small>Income minus expenses for this period</small></article>
           <article className="summary-card"><span className="card-label">Highest spend day</span><strong>{analytics.highest_spending_day ? money(analytics.highest_spending_day.expenses, analytics.currency_code) : money(0, analytics.currency_code)}</strong><small>{analytics.highest_spending_day?.date ?? "No spending"}</small></article>
           <article className="summary-card"><span className="card-label">Change vs prior period</span><strong>{analytics.expense_change_percent === null ? "N/A" : `${analytics.expense_change_percent > 0 ? "+" : ""}${analytics.expense_change_percent}%`}</strong><small>Previous: {money(analytics.previous_period.expenses, analytics.currency_code)}</small></article>
         </div>
@@ -1100,6 +1130,13 @@ export default function App() {
 
   function ProfilePage() {
     return <section className="panel"><div className="panel-heading"><div><p className="eyebrow">YOUR PREFERENCES</p><h2>Profile and settings</h2></div></div>
+      <div className="profile-stats">
+        <span><strong>{profile?.current_streak ?? 0}</strong> Current streak</span>
+        <span><strong>{profile?.longest_streak ?? 0}</strong> Longest streak</span>
+        <span><strong>{profile?.total_completed_days ?? 0}</strong> Active/logged days</span>
+        <span><strong>{profile?.total_achievements_unlocked ?? 0}</strong> Achievements</span>
+        <span><strong>{profile?.account_created_at ? new Date(profile.account_created_at).toLocaleDateString() : "Unavailable"}</strong> Account created</span>
+      </div>
       <form className="profile-form" onSubmit={saveProfile}>
         <label>Email<input value={profile?.email ?? email} disabled /></label>
         <label>Display name<input name="full_name" maxLength={120} defaultValue={profile?.full_name ?? ""} /></label>

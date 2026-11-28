@@ -96,7 +96,7 @@ def export_report(
                 ]
             )
         writer.writerow([])
-        writer.writerow(["Period totals", "Income", summary["income"], "Expenses", summary["expenses"], "Net balance", summary["net_balance"], "Currency", currency])
+        writer.writerow(["Period totals", "Income", summary["income"], "Expenses", summary["expenses"], "Net Cash Flow", summary["net_cash_flow"], "Currency", currency])
         return StreamingResponse(
             iter([buffer.getvalue()]),
             media_type="text/csv; charset=utf-8",
@@ -147,7 +147,7 @@ def export_report(
     summary_sheet.append(["Currency", currency])
     summary_sheet.append(["Income", float(summary["income"])])
     summary_sheet.append(["Expenses", float(summary["expenses"])])
-    summary_sheet.append(["Net balance", float(summary["net_balance"])])
+    summary_sheet.append(["Net Cash Flow", float(summary["net_cash_flow"])])
     summary_sheet.append(["Savings rate (%)", summary["savings_rate_percent"]])
     summary_sheet.append(["Average daily spending", float(summary["average_daily_spending"])])
     categories_sheet = workbook.create_sheet("Category breakdown")
